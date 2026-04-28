@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Headroom Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c2129;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --good: #3fb950;
+    --bad: #f85149;
+    --warn: #d29922;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+  }
+  header h1 {
+    margin: 0; font-size: 16px; font-weight: 600;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-dim); }
+  .dot.good { background: var(--good); box-shadow: 0 0 8px var(--good); }
+  .dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+  .meta { color: var(--text-dim); font-size: 12px; display: flex; gap: 16px; align-items: center; }
+  .meta button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 6px; cursor: pointer; font-size: 12px;
+  }
+  .meta button:hover { border-color: var(--accent); color: var(--accent); }
+
+  main { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
+  h2 {
+    font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;
+    color: var(--text-dim); font-weight: 600;
+    margin: 24px 0 10px;
+  }
+  h2:first-child { margin-top: 0; }
+
+  .grid { display: grid; gap: 12px; }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 900px) {
+    .grid-4, .grid-3 { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 560px) {
+    .grid-4, .grid-3 { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+  }
+  .stat .label {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em;
+    color: var(--text-dim); margin-bottom: 6px;
+  }
+  .stat .value {
+    font-size: 26px; font-weight: 600; color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat .sub { font-size: 12px; color: var(--text-dim); margin-top: 4px; }
+  .stat.good .value { color: var(--good); }
+  .stat.accent .value { color: var(--accent); }
+
+  table {
+    width: 100%; border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    text-align: left; padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  th { color: var(--text-dim); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  td.num { text-align: right; }
+  tr:last-child td { border-bottom: none; }
+  tr.fresh td { background: rgba(63, 185, 80, 0.05); transition: background 1.5s; }
+
+  .err {
+    background: rgba(248, 81, 73, 0.1);
+    border: 1px solid var(--bad);
+    color: var(--bad);
+    padding: 12px 16px; border-radius: 8px;
+    margin-bottom: 16px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+  }
+
+  .savings-bar {
+    height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden;
+    margin-top: 8px;
+  }
+  .savings-bar > div {
+    height: 100%; background: var(--good); transition: width 0.4s ease;
+  }
+
+  .pill {
+    display: inline-block; padding: 1px 8px; border-radius: 10px;
+    font-size: 11px; background: var(--panel-2); color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .pill.opus { color: #d2a8ff; border-color: #6e40c9; }
+  .pill.haiku { color: #79c0ff; border-color: #1f6feb; }
+  .pill.sonnet { color: #ffa657; border-color: #ce9178; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="dot" id="health-dot"></span> Headroom Dashboard</h1>
+  <div class="meta">
+    <span id="status">connecting...</span>
+    <span id="updated"></span>
+    <label style="display: flex; align-items: center; gap: 4px;">
+      <input type="checkbox" id="autorefresh" checked /> auto-refresh
+    </label>
+    <button id="refresh-btn">Refresh now</button>
+  </div>
+</header>
+
+<main>
+  <div id="error-box"></div>
+
+  <h2>Lifetime Savings</h2>
+  <div class="grid grid-4">
+    <div class="card stat good">
+      <div class="label">Total $ Saved</div>
+      <div class="value" id="lt-usd">—</div>
+      <div class="sub" id="lt-usd-sub"></div>
+    </div>
+    <div class="card stat accent">
+      <div class="label">Tokens Saved</div>
+      <div class="value" id="lt-tokens">—</div>
+      <div class="sub" id="lt-tokens-sub"></div>
+    </div>
+    <div class="card stat">
+      <div class="label">Total Requests</div>
+      <div class="value" id="lt-req">—</div>
+      <div class="sub" id="lt-req-sub"></div>
+    </div>
+    <div class="card stat">
+      <div class="label">Avg Compression</div>
+      <div class="value" id="lt-pct">—</div>
+      <div class="savings-bar"><div id="lt-pct-bar" style="width:0%"></div></div>
+    </div>
+  </div>
+
+  <h2>Current Session</h2>
+  <div class="grid grid-4">
+    <div class="card stat">
+      <div class="label">Requests</div>
+      <div class="value" id="s-req">—</div>
+    </div>
+    <div class="card stat">
+      <div class="label">Input Tokens</div>
+      <div class="value" id="s-tokens">—</div>
+    </div>
+    <div class="card stat good">
+      <div class="label">Tokens Saved</div>
+      <div class="value" id="s-saved">—</div>
+    </div>
+    <div class="card stat accent">
+      <div class="label">Compression %</div>
+      <div class="value" id="s-pct">—</div>
+    </div>
+  </div>
+
+  <h2>Per-Model Breakdown (current window)</h2>
+  <div class="card" style="padding: 0;">
+    <table id="model-table">
+      <thead>
+        <tr>
+          <th>Model</th>
+          <th class="num">Requests</th>
+          <th class="num">Tokens Sent</th>
+          <th class="num">Tokens Saved</th>
+          <th class="num">Reduction</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="5" style="color: var(--text-dim); text-align:center;">no requests yet</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2>Recent Requests <span style="color: var(--text-dim); font-weight: 400; text-transform: none; font-size: 11px;">(newest first)</span></h2>
+  <div class="card" style="padding: 0;">
+    <table id="req-table">
+      <thead>
+        <tr>
+          <th>Time (UTC)</th>
+          <th>Model</th>
+          <th class="num">Input</th>
+          <th class="num">Optimized</th>
+          <th class="num">Saved</th>
+          <th class="num">%</th>
+          <th class="num">Latency</th>
+        </tr>
+      </thead>
+      <tbody><tr><td colspan="7" style="color: var(--text-dim); text-align:center;">waiting for traffic...</td></tr></tbody>
+    </table>
+  </div>
+
+  <h2>Proxy Health</h2>
+  <div class="grid grid-3">
+    <div class="card stat">
+      <div class="label">Uptime</div>
+      <div class="value" id="h-uptime">—</div>
+    </div>
+    <div class="card stat">
+      <div class="label">Version</div>
+      <div class="value" id="h-version" style="font-size: 18px;">—</div>
+    </div>
+    <div class="card stat">
+      <div class="label">Backend</div>
+      <div class="value" id="h-backend" style="font-size: 18px;">—</div>
+    </div>
+  </div>
+
+  <p style="color: var(--text-dim); font-size: 11px; margin-top: 32px; text-align: center;">
+    Polling <code>http://localhost:8787</code> &middot;
+    <a href="http://localhost:8787/stats" target="_blank" style="color: var(--accent);">/stats</a> &middot;
+    <a href="http://localhost:8787/health" target="_blank" style="color: var(--accent);">/health</a>
+  </p>
+</main>
+
+<script>
+const PROXY = "http://localhost:8787";
+const REFRESH_MS = 5000;
+
+const $ = id => document.getElementById(id);
+const fmtNum = n => (n ?? 0).toLocaleString("en-US");
+const fmtUsd = n => "$" + (n ?? 0).toFixed(2);
+const fmtPct = n => (n ?? 0).toFixed(1) + "%";
+const fmtUptime = s => {
+  if (!s) return "—";
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  if (h > 24) return Math.floor(h / 24) + "d " + (h % 24) + "h";
+  if (h) return h + "h " + m + "m";
+  return m + "m";
+};
+const modelPill = m => {
+  const cls = m.includes("opus") ? "opus" : m.includes("haiku") ? "haiku" : m.includes("sonnet") ? "sonnet" : "";
+  const short = m.replace("claude-", "").replace(/-\d{8}$/, "");
+  return `<span class="pill ${cls}">${short}</span>`;
+};
+
+let lastRequestIds = new Set();
+
+async function fetchJson(path) {
+  const r = await fetch(PROXY + path, { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status + " from " + path);
+  return r.json();
+}
+
+function setHealth(ok, msg) {
+  $("health-dot").className = "dot " + (ok ? "good" : "bad");
+  $("status").textContent = msg;
+  $("status").style.color = ok ? "var(--good)" : "var(--bad)";
+}
+
+function showError(msg) {
+  if (!msg) { $("error-box").innerHTML = ""; return; }
+  $("error-box").innerHTML = `<div class="err">${msg}</div>`;
+}
+
+async function refresh() {
+  try {
+    const [stats, health] = await Promise.all([
+      fetchJson("/stats"),
+      fetchJson("/health"),
+    ]);
+
+    setHealth(health.status === "healthy", "healthy");
+    showError(null);
+    $("updated").textContent = "updated " + new Date().toLocaleTimeString();
+
+    // Lifetime
+    const lt = stats.persistent_savings?.lifetime || {};
+    $("lt-usd").textContent = fmtUsd(lt.compression_savings_usd);
+    $("lt-usd-sub").textContent = "of " + fmtUsd(lt.total_input_cost_usd) + " spent";
+    $("lt-tokens").textContent = fmtNum(lt.tokens_saved);
+    $("lt-tokens-sub").textContent = "of " + fmtNum(lt.total_input_tokens) + " input";
+    $("lt-req").textContent = fmtNum(lt.requests);
+    const ltPct = lt.total_input_tokens ? (lt.tokens_saved / lt.total_input_tokens * 100) : 0;
+    $("lt-pct").textContent = fmtPct(ltPct);
+    $("lt-pct-bar").style.width = Math.min(100, ltPct) + "%";
+
+    // Current session window
+    $("s-req").textContent = fmtNum(stats.requests?.total);
+    $("s-tokens").textContent = fmtNum(stats.tokens?.input);
+    $("s-saved").textContent = fmtNum(stats.tokens?.saved);
+    $("s-pct").textContent = fmtPct(stats.tokens?.savings_percent);
+
+    // Per-model
+    const perModel = stats.cost?.per_model || {};
+    const tbody = $("model-table").querySelector("tbody");
+    const rows = Object.entries(perModel);
+    if (rows.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" style="color: var(--text-dim); text-align:center;">no requests yet</td></tr>`;
+    } else {
+      tbody.innerHTML = rows.map(([model, m]) => `
+        <tr>
+          <td>${modelPill(model)}</td>
+          <td class="num">${fmtNum(m.requests)}</td>
+          <td class="num">${fmtNum(m.tokens_sent)}</td>
+          <td class="num">${fmtNum(m.tokens_saved)}</td>
+          <td class="num">${fmtPct(m.reduction_pct)}</td>
+        </tr>
+      `).join("");
+    }
+
+    // Recent requests (reversed = newest first)
+    const recent = (stats.recent_requests || []).slice(-25).reverse();
+    const reqTbody = $("req-table").querySelector("tbody");
+    if (recent.length === 0) {
+      reqTbody.innerHTML = `<tr><td colspan="7" style="color: var(--text-dim); text-align:center;">waiting for traffic...</td></tr>`;
+    } else {
+      reqTbody.innerHTML = recent.map(r => {
+        const isFresh = !lastRequestIds.has(r.request_id);
+        const ts = (r.timestamp || "").substring(11, 19);
+        return `
+          <tr class="${isFresh ? 'fresh' : ''}">
+            <td style="color: var(--text-dim);">${ts}</td>
+            <td>${modelPill(r.model)}</td>
+            <td class="num">${fmtNum(r.input_tokens_original)}</td>
+            <td class="num">${fmtNum(r.input_tokens_optimized)}</td>
+            <td class="num" style="color: var(--good);">${fmtNum(r.tokens_saved)}</td>
+            <td class="num">${fmtPct(r.savings_percent)}</td>
+            <td class="num" style="color: var(--text-dim);">${(r.total_latency_ms ?? 0).toFixed(0)}ms</td>
+          </tr>
+        `;
+      }).join("");
+      lastRequestIds = new Set(recent.map(r => r.request_id));
+    }
+
+    // Health card
+    $("h-uptime").textContent = fmtUptime(health.uptime_seconds);
+    $("h-version").textContent = "v" + (health.version || "?");
+    $("h-backend").textContent = health.config?.backend || "?";
+
+  } catch (e) {
+    setHealth(false, "unreachable");
+    showError("Cannot reach Headroom proxy at " + PROXY + ": " + e.message +
+              ". Is the container running? <code>docker ps --filter name=headroom</code>");
+  }
+}
+
+let timer = null;
+function startAuto() {
+  stopAuto();
+  timer = setInterval(refresh, REFRESH_MS);
+}
+function stopAuto() {
+  if (timer) { clearInterval(timer); timer = null; }
+}
+$("autorefresh").addEventListener("change", e => {
+  if (e.target.checked) startAuto(); else stopAuto();
+});
+$("refresh-btn").addEventListener("click", refresh);
+
+refresh();
+startAuto();
+</script>
+</body>
+</html>
